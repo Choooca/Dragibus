@@ -17,7 +17,7 @@ add_subdirectory(shaders)
 add_subdirectory(src)
 
 if(MSVC)
-    target_compile_options(Dragibus PRIVATE /Zc:preprocessor)
+    target_compile_options(Dragibus PRIVATE /W4 /Zc:preprocessor)
 endif()
 
 target_link_libraries(Dragibus 
