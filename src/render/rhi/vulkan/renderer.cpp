@@ -22,6 +22,9 @@
 #include <render/rhi/vulkan/pipeline_utils.h>
 #include <render/rhi/vulkan/descriptor_utils.h>
 #include <render/rhi/vulkan/descriptor_layouts.h>
+#include <render/rhi/vulkan/RenderPass/render_pass.h>
+#include <render/rhi/vulkan/RenderPass/geometry_pass.h>
+#include <render/rhi/vulkan/RenderPass/tonemap_pass.h>
 
  Vulkan::Renderer::Renderer(const Vulkan::Context& context)
 	: _context(context)
@@ -29,136 +32,18 @@
 	// ----------------- Descriptor Set -----------------
 	
 	_scn_descriptor_set_layout = CreateDescriptorSetLayout(SCN_BINDINGS);
-	_obj_descriptor_set_layout = CreateDescriptorSetLayout(OBJ_BINDINGS);
+	_inflight_descriptor_set_layout = CreateDescriptorSetLayout(INFLIGHT_BINDINGS);
 	_mat_descriptor_set_layout = CreateDescriptorSetLayout(MAT_BINDINGS);
-
-	std::array<vk::DescriptorSetLayout, 3> descriptor_set_layout{ 
-		_scn_descriptor_set_layout,
-		_obj_descriptor_set_layout,
-		_mat_descriptor_set_layout 
-	};
-
-	// ----------------- Lights -----------------
-
-	DirectionalLight dir_light = {
-		.direction = glm::normalize(glm::vec3({ -.2, -.9, -.5 })),
-		.color = glm::vec4(5.0, 5.0, 5.0, 1.0)
-	};
-
-	_dir_light_buffer = CreateDeviceLocalBuffer(_context, dir_light, vk::BufferUsageFlagBits::eUniformBuffer);
-
-	vk::DescriptorBufferInfo dir_light_info = {
-		.buffer = _dir_light_buffer.GetBuffer(),
-		.offset = 0,
-		.range = sizeof(DirectionalLight)
-	};
-
-	PointLight point_light = {
-		.position = { 1.0, 3.0, 3.0 },
-		.color = { 20.0, 10.0, 0.0 },
-		.intensity = 3
-	};
-
-	PointLight point_light_2 = {
-	.position = { 1.0, 3.0, -3.0 },
-	.color = { 10.0, 20.0, 0.0 },
-	.intensity = 3
-	};
-
-	std::vector<PointLight> point_lights = { point_light, point_light_2 };
-
-	_point_light_buffer = CreateDeviceLocalBuffer(_context, point_lights, vk::BufferUsageFlagBits::eStorageBuffer);
-
-	vk::DescriptorBufferInfo point_light_info = {
-		.buffer = _point_light_buffer.GetBuffer(),
-		.offset = 0,
-		.range = sizeof(PointLight) * point_lights.size()
-	};
-
-	_light_descriptor_sets = CreateDescriptorSetGroup(_context,
-		{
-			.descriptor_set_layout = _scn_descriptor_set_layout,
-			.bindings = SCN_BINDINGS,
-			.resources = { { {
-					std::vector{ dir_light_info },
-					std::vector{ point_light_info }
-			} } }
-		}
-	);
-
-	vk::PushConstantRange node_push_constant_range = {
-		.stageFlags = vk::ShaderStageFlagBits::eVertex,
-		.offset = 0,
-		.size = sizeof(Render::NodeTransformation)
-	};
-	std::array<vk::PushConstantRange, 1> push_constant_ranges = {
-		node_push_constant_range
-	};
-
-	vk::PipelineLayoutCreateInfo graphics_pipeline_layout_info{
-		.setLayoutCount = static_cast<uint32_t>(descriptor_set_layout.size()),
-		.pSetLayouts = descriptor_set_layout.data(),
-		.pushConstantRangeCount = push_constant_ranges.size(),
-		.pPushConstantRanges = push_constant_ranges.data()
-	};
-
-	_graphics_pipeline_layout = vk::raii::PipelineLayout(_context.GetDevice(), graphics_pipeline_layout_info);
-	std::vector<vk::VertexInputAttributeDescription> vertex_input_attribute = Vertex::GetAttributeDescription();
-	std::vector<vk::VertexInputBindingDescription> vertex_input_binding = { Vertex::GetBindingDescription() };
-
-	GraphicsPipelineDesc graphics_pipeline_desc = {
-		.pipeline_layout = _graphics_pipeline_layout,
-		.attachment_format = HDR_FORMAT,
-		.depth_format = _context.GetDepthFormat(),
-		.vertex_input_attributes = vertex_input_attribute,
-		.vertex_input_bindings = vertex_input_binding,
-		.cull_mode = vk::CullModeFlagBits::eBack,
-		.file_name = "simple_shader.spv"
-	};
-
-	_graphics_pipeline = CreateGraphicsPipeline(_context, graphics_pipeline_desc);
-
 	_tonemap_descriptor_set_layout = CreateDescriptorSetLayout(TONEMAPPING_BINDINGS);
-
-	std::vector<vk::DescriptorSetLayout> tonemap_descriptor_set_layouts = {
-		_tonemap_descriptor_set_layout
-	};
-
-	vk::PushConstantRange exposure_push_constant_range = {
-		.stageFlags = vk::ShaderStageFlagBits::eFragment,
-		.offset = 0,
-		.size = sizeof(float)
-	};
-	std::array<vk::PushConstantRange, 1> exposure_push_constant_ranges = {
-		exposure_push_constant_range
-	};
-
-	vk::PipelineLayoutCreateInfo tonemap_pipeline_layout_info{
-		.setLayoutCount = static_cast<uint32_t>(tonemap_descriptor_set_layouts.size()),
-		.pSetLayouts = tonemap_descriptor_set_layouts.data(),
-		.pushConstantRangeCount = static_cast<uint32_t>(exposure_push_constant_ranges.size()),
-		.pPushConstantRanges = exposure_push_constant_ranges.data()
-	};
-
-	_tonemap_pipeline_layout = vk::raii::PipelineLayout(_context.GetDevice(), tonemap_pipeline_layout_info);
-
-	GraphicsPipelineDesc tonemap_pipeline_desc = {
-		.pipeline_layout = _tonemap_pipeline_layout,
-		.attachment_format = context.GetSurfaceFormat().format,
-		.depth_format = vk::Format::eUndefined,
-		.vertex_input_attributes = {},
-		.vertex_input_bindings = {},
-		.cull_mode = vk::CullModeFlagBits::eNone,
-		.file_name = "tonemap.spv"
-	};
-
-	_tonemap_pipeline = CreateGraphicsPipeline(_context, tonemap_pipeline_desc);
 
 	_post_process_sampler = CreateSampler(_context, vk::SamplerAddressMode::eClampToEdge, vk::False);
 
 	_swap_chain_ressources = std::make_unique<SwapChainResources>(context, _post_process_sampler, _tonemap_descriptor_set_layout);
 
 	_frame_resources = std::make_unique<FrameResources>(context, *this);
+
+	_geometry_pass  = std::make_unique<GeometryPass>(context, _scn_descriptor_set_layout, _inflight_descriptor_set_layout, _mat_descriptor_set_layout);
+	_tonemap_pass = std::make_unique<ToneMapPass>(context, _tonemap_descriptor_set_layout);
 
 	glfwSetWindowUserPointer(_context.GetWindow(), this);
 	glfwSetFramebufferSizeCallback(_context.GetWindow(), FramebufferResizedCallback);
@@ -201,6 +86,16 @@ void Vulkan::Renderer::UpdateUniformBuffer(uint32_t current_frame, Camera* camer
 
 void Vulkan::Renderer::RecordCommandBuffer(uint32_t current_frame, uint32_t swap_chain_image_index)
 {
+	FrameContext frame_context{
+		.models = _models,
+		.off_screen_view = _swap_chain_ressources->GetOffScreenImageView(),
+		.depth_view = _swap_chain_ressources->GetDepthImageView(),
+		.screen_view = _swap_chain_ressources->GetSwapChainImageView(swap_chain_image_index),
+		.swap_chain_extent = _swap_chain_ressources->GetSwapChainExtent(),
+		.inflight_descriptor_set = _frame_resources->GetDescriptorSet(current_frame),
+		.tonemap_descriptor_set = _swap_chain_ressources->GetTonemapDescriptorSet()
+	};
+
 	vk::raii::CommandBuffer& command_buffer = _frame_resources->GetCommandBuffer(current_frame);
 	command_buffer.begin({});
 
@@ -218,55 +113,7 @@ void Vulkan::Renderer::RecordCommandBuffer(uint32_t current_frame, uint32_t swap
 		vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests, vk::PipelineStageFlagBits2::eEarlyFragmentTests | vk::PipelineStageFlagBits2::eLateFragmentTests,
 		vk::ImageAspectFlagBits::eDepth);
 
-	vk::ClearValue clear_color = vk::ClearColorValue{ 0.0f, 0.0f, 0.0f, 1.0f };
-	vk::ClearValue clear_depth = vk::ClearDepthStencilValue{ 1.0, 0 };
-
-	vk::RenderingAttachmentInfo offscreen_attachment_info = {
-		.imageView = _swap_chain_ressources->GetOffScreenImageView(),
-		.imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-		.loadOp = vk::AttachmentLoadOp::eClear,
-		.storeOp = vk::AttachmentStoreOp::eStore,
-		.clearValue = clear_color
-	};
-
-	vk::RenderingAttachmentInfo offscreen_depth_attachment_info = {
-		.imageView = _swap_chain_ressources->GetDepthImageView(),
-		.imageLayout = vk::ImageLayout::eDepthAttachmentOptimal,
-		.loadOp = vk::AttachmentLoadOp::eClear,
-		.storeOp = vk::AttachmentStoreOp::eDontCare,
-		.clearValue = clear_depth
-	};
-
-	vk::RenderingInfo offscreen_rendering_info = {
-		.renderArea = { .offset = { 0, 0 }, .extent = _swap_chain_ressources->GetSwapChainExtent() },
-		.layerCount = 1,
-		.colorAttachmentCount = 1,
-		.pColorAttachments = &offscreen_attachment_info,
-		.pDepthAttachment = &offscreen_depth_attachment_info
-	};
-
-	command_buffer.beginRendering(offscreen_rendering_info);
-
-	command_buffer.bindPipeline(vk::PipelineBindPoint::eGraphics, *_graphics_pipeline);
-
-	command_buffer.setViewport(0,
-		vk::Viewport(
-			0.0f, static_cast<float>(_swap_chain_ressources->GetSwapChainExtent().height),
-			static_cast<float>(_swap_chain_ressources->GetSwapChainExtent().width), -static_cast<float>(_swap_chain_ressources->GetSwapChainExtent().height),
-			0.0f, 1.0f
-		));
-	command_buffer.setScissor(0, vk::Rect2D(vk::Offset2D(0, 0), _swap_chain_ressources->GetSwapChainExtent()));
-
-	vk::DescriptorSet obj_descriptor_set = _frame_resources->GetDescriptorSet(current_frame);
-	vk::DescriptorSet light_descriptor_set = _light_descriptor_sets.sets[0];
-	command_buffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, _graphics_pipeline_layout, 0, light_descriptor_set, nullptr);
-	command_buffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, _graphics_pipeline_layout, 1, obj_descriptor_set, nullptr);
-
-	for (const Vulkan::Model& model : _models) {
-		RenderModel(command_buffer, model);
-	}
-
-	command_buffer.endRendering();
+	_geometry_pass->Record(command_buffer, frame_context);
 
 	Vulkan::CommandUtils::TransitionImageLayout(
 		command_buffer, _swap_chain_ressources->GetOffScreenImage(),
@@ -282,39 +129,7 @@ void Vulkan::Renderer::RecordCommandBuffer(uint32_t current_frame, uint32_t swap
 		vk::PipelineStageFlagBits2::eColorAttachmentOutput, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
 		vk::ImageAspectFlagBits::eColor);
 
-	vk::RenderingAttachmentInfo tonemap_attachment_info = {
-		.imageView = _swap_chain_ressources->GetSwapChainImageView(swap_chain_image_index),
-		.imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-		.loadOp = vk::AttachmentLoadOp::eDontCare,
-		.storeOp = vk::AttachmentStoreOp::eStore,
-		.clearValue = clear_color
-	};
-
-	vk::RenderingInfo rendering_info = {
-		.renderArea = { .offset = { 0, 0 }, .extent = _swap_chain_ressources->GetSwapChainExtent() },
-		.layerCount = 1,
-		.colorAttachmentCount = 1,
-		.pColorAttachments = &tonemap_attachment_info,
-	};
-
-	command_buffer.beginRendering(rendering_info);
-
-	command_buffer.bindPipeline(vk::PipelineBindPoint::eGraphics, _tonemap_pipeline);
-
-	command_buffer.setViewport(0,
-		vk::Viewport(
-			0.0f, 0.0f,
-			_swap_chain_ressources->GetSwapChainExtent().width, _swap_chain_ressources->GetSwapChainExtent().height,
-			0.0f, 1.0f
-		));
-	command_buffer.setScissor(0, vk::Rect2D(vk::Offset2D(0, 0), _swap_chain_ressources->GetSwapChainExtent()));
-
-	command_buffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, _tonemap_pipeline_layout, 0, _swap_chain_ressources->GetTonemapDescriptorSet(), nullptr);
-	float exposure = 0.6f;
-	command_buffer.pushConstants(_tonemap_pipeline_layout, vk::ShaderStageFlagBits::eFragment, 0, sizeof(float), &exposure);
-	command_buffer.draw(3, 1, 0, 0);
-
-	command_buffer.endRendering();
+	_tonemap_pass->Record(command_buffer, frame_context);
 
 	CommandUtils::TransitionImageLayout(
 		command_buffer, _swap_chain_ressources->GetSwapChainImage(swap_chain_image_index),
@@ -324,58 +139,6 @@ void Vulkan::Renderer::RecordCommandBuffer(uint32_t current_frame, uint32_t swap
 		vk::ImageAspectFlagBits::eColor);
 
 	command_buffer.end();
-}
-
-void Vulkan::Renderer::RenderModel(vk::raii::CommandBuffer& command_buffer, const Vulkan::Model& model)
-{
-	RenderScene(command_buffer, model, model.GetDefaultScene());
-}
-
-void Vulkan::Renderer::RenderScene(vk::raii::CommandBuffer& command_buffer, const Vulkan::Model& model, const Vulkan::Scene& scene)
-{
-	for (const auto& node : scene.nodes) {
-		RenderNode(command_buffer, model, model.GetNode(node), glm::mat4(1));
-	}
-}
-
-void Vulkan::Renderer::RenderNode(vk::raii::CommandBuffer& command_buffer, const Vulkan::Model& model, const Vulkan::Node& node, const glm::mat4 &parent_model_mat)
-{
-	glm::mat4 model_matrix = parent_model_mat * node.model_matrix;
-
-	if (node.mesh != -1) {
-
-		Render::NodeTransformation node_transform = {
-			.model = model_matrix,
-			.normal = glm::transpose(glm::inverse(model_matrix))
-		};
-
-		command_buffer.pushConstants(
-			_graphics_pipeline_layout,
-			vk::ShaderStageFlagBits::eVertex,
-			0,
-			sizeof(Render::NodeTransformation),
-			&node_transform
-		);
-
-		RenderMesh(command_buffer, model, model.GetMesh(node.mesh));
-	}
-
-	for (const auto& child : node.children) {
-		RenderNode(command_buffer, model, model.GetNode(child), model_matrix);
-	}
-}
-
-void Vulkan::Renderer::RenderMesh(vk::raii::CommandBuffer& command_buffer, const Vulkan::Model& model, const Vulkan::Mesh& mesh)
-{
-	for (const auto& primitive : mesh.primitives) {
-		vk::DescriptorSet descriptor_set = primitive.GetMaterialIndex() != -1 ? model.GetMaterialDescriptor(primitive.GetMaterialIndex()) : model.GetDefaultMaterialDescriptor();
-		command_buffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, _graphics_pipeline_layout, 2, descriptor_set, nullptr);
-
-		vk::DeviceSize offset = { 0 };
-		command_buffer.bindVertexBuffers(0, primitive.GetVertexBuffer().GetBuffer(), offset);
-		command_buffer.bindIndexBuffer(primitive.GetIndexBuffer().GetBuffer(), 0, vk::IndexType::eUint32);
-		command_buffer.drawIndexed(primitive.GetIndexCount(), 1, 0, 0, 0);
-	}
 }
 
 vk::raii::DescriptorSetLayout Vulkan::Renderer::CreateDescriptorSetLayout(std::span<const vk::DescriptorSetLayoutBinding> bindings)
@@ -463,5 +226,5 @@ void Vulkan::Renderer::UpdateScene(const std::vector<Render::Model>& models)
 	}
 }
 
-vk::DescriptorSetLayout Vulkan::Renderer::GetObjDescriptorSetLayout() const { return _obj_descriptor_set_layout; }
+vk::DescriptorSetLayout Vulkan::Renderer::GetInFlightDescriptorSetLayout() const { return _inflight_descriptor_set_layout; }
 vk::DescriptorSetLayout Vulkan::Renderer::GetMatDescriptorSetLayout() const { return _mat_descriptor_set_layout; }

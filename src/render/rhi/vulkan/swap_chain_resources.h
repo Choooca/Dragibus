@@ -9,6 +9,8 @@
 
 namespace Vulkan {
 
+	inline constexpr vk::Format HDR_FORMAT = vk::Format::eR16G16B16A16Sfloat;
+
 	class SwapChainResources {
 
 	public:

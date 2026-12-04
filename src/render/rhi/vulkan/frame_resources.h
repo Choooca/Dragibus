@@ -38,7 +38,7 @@ namespace Vulkan {
 		std::vector<vk::raii::DeviceMemory> _uniform_buffers_memory;
 		std::vector<void*> _uniform_buffers_mapped;
 
-		DescriptorSetGroup _obj_descriptor_sets;
+		DescriptorSetGroup _inflight_descriptor_sets;
 	};
 
 }

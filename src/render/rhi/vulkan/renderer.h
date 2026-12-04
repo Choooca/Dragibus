@@ -21,27 +21,12 @@ namespace Vulkan {
 	class FrameResources;
 	class SwapChainResources;
 	class Model;
-	struct Node;
-	struct Mesh;
-	struct Scene;
-
-	struct DirectionalLight {
-		alignas(16) glm::vec3 direction;
-		alignas(16) glm::vec4 color;
-	};
-
-	struct PointLight {
-		alignas(16) glm::vec3 position;
-		alignas(16) glm::vec3 color;
-		alignas(4) float intensity;
-	};
-
+	class ToneMapPass;
+	class GeometryPass;
 
 	class Renderer {
 
 	public:
-
-		static constexpr vk::Format HDR_FORMAT = vk::Format::eR16G16B16A16Sfloat;
 
 		Renderer(const Vulkan::Context& context);
 		~Renderer();
@@ -50,7 +35,7 @@ namespace Vulkan {
 		void Loop(Camera* camera);
 		void UpdateScene(const std::vector<Render::Model>& models);
 
-		vk::DescriptorSetLayout GetObjDescriptorSetLayout() const;
+		vk::DescriptorSetLayout GetInFlightDescriptorSetLayout() const;
 		vk::DescriptorSetLayout GetMatDescriptorSetLayout() const;
 
 		bool _frame_buffer_resized = false;
@@ -62,34 +47,24 @@ namespace Vulkan {
 		const Context &_context;
 
 		vk::raii::DescriptorSetLayout _scn_descriptor_set_layout = nullptr;
-		vk::raii::DescriptorSetLayout _obj_descriptor_set_layout = nullptr;
+		vk::raii::DescriptorSetLayout _inflight_descriptor_set_layout = nullptr;
 		vk::raii::DescriptorSetLayout _mat_descriptor_set_layout = nullptr;
 		vk::raii::DescriptorSetLayout _tonemap_descriptor_set_layout = nullptr;
-		vk::raii::PipelineLayout _graphics_pipeline_layout = nullptr;
-		vk::raii::PipelineLayout _tonemap_pipeline_layout = nullptr;
-		vk::raii::Pipeline _graphics_pipeline = nullptr;
-		vk::raii::Pipeline _tonemap_pipeline = nullptr;
 		std::unique_ptr<SwapChainResources> _swap_chain_ressources;
 		std::unique_ptr<FrameResources> _frame_resources;
 
 		std::vector<Vulkan::Model> _models;
 
-		vk::raii::Sampler _post_process_sampler = nullptr;
+		std::unique_ptr<GeometryPass> _geometry_pass;
+		std::unique_ptr<ToneMapPass> _tonemap_pass;
 
-		DescriptorSetGroup _light_descriptor_sets;
-		DeviceLocalBuffer _dir_light_buffer;
-		DeviceLocalBuffer _point_light_buffer;
+		vk::raii::Sampler _post_process_sampler = nullptr;
 
 		void RecreateSwapChainResources();
 		static void FramebufferResizedCallback(GLFWwindow* window, int width, int height);
 
 		void UpdateUniformBuffer(uint32_t current_frame, Camera *renderer);
 		void RecordCommandBuffer(uint32_t current_frame, uint32_t image_index);
-
-		void RenderModel(vk::raii::CommandBuffer &command_buffer, const Vulkan::Model &model);
-		void RenderScene(vk::raii::CommandBuffer& command_buffer, const Vulkan::Model& model, const Vulkan::Scene& scene);
-		void RenderNode(vk::raii::CommandBuffer &command_buffer, const Vulkan::Model &model, const Vulkan::Node &node, const glm::mat4& parent_model_mat);
-		void RenderMesh(vk::raii::CommandBuffer& command_buffer, const Vulkan::Model& model, const Vulkan::Mesh& mesh);
 
 		vk::raii::DescriptorSetLayout CreateDescriptorSetLayout(std::span<const vk::DescriptorSetLayoutBinding> bindings);
 	};

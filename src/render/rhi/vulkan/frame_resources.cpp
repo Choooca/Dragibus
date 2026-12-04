@@ -39,11 +39,11 @@ Vulkan::FrameResources::FrameResources(const Context& context, const Renderer& r
 		});
 	}
 
-	_obj_descriptor_sets = CreateDescriptorSetGroup(
+	_inflight_descriptor_sets = CreateDescriptorSetGroup(
 		context, 
 		{
-			.descriptor_set_layout = renderer.GetObjDescriptorSetLayout(),
-			.bindings = OBJ_BINDINGS,
+			.descriptor_set_layout = renderer.GetInFlightDescriptorSetLayout(),
+			.bindings = INFLIGHT_BINDINGS,
 			.resources = std::move(resources)
 		}
 	);
@@ -59,4 +59,4 @@ vk::raii::CommandBuffer& Vulkan::FrameResources::GetCommandBuffer(int frame) { r
 
 void* Vulkan::FrameResources::GetUniformBufferMappedMemory(int frame) { return _uniform_buffers_mapped[frame]; }
 
-vk::DescriptorSet Vulkan::FrameResources::GetDescriptorSet(int frame) const { return _obj_descriptor_sets.sets[frame]; }
+vk::DescriptorSet Vulkan::FrameResources::GetDescriptorSet(int frame) const { return _inflight_descriptor_sets.sets[frame]; }

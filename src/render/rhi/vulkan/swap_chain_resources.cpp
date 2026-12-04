@@ -70,10 +70,10 @@ Vulkan::SwapChainResources::SwapChainResources(const Vulkan::Context& context, v
 
 	std::tie(_offscreen_image, _offscreen_memory) = CreateImage(
 		_context, _extent.width, _extent.height,
-		Renderer::HDR_FORMAT, vk::ImageTiling::eOptimal,
+		HDR_FORMAT, vk::ImageTiling::eOptimal,
 		vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled, vk::MemoryPropertyFlagBits::eDeviceLocal);
 
-	_offscreen_view = CreateImageView(_context, _offscreen_image, Renderer::HDR_FORMAT, vk::ImageAspectFlagBits::eColor);
+	_offscreen_view = CreateImageView(_context, _offscreen_image, HDR_FORMAT, vk::ImageAspectFlagBits::eColor);
 
 	std::tie(_depth_image, _depth_image_memory) = CreateImage(context, _extent.width, _extent.height,
 		context.GetDepthFormat(), vk::ImageTiling::eOptimal,

@@ -11,7 +11,7 @@ namespace Vulkan {
 		{ 1, vk::DescriptorType::eStorageBuffer, 1, vk::ShaderStageFlagBits::eFragment }
 	} };
 
-	constexpr std::array<vk::DescriptorSetLayoutBinding, 1> OBJ_BINDINGS{ {
+	constexpr std::array<vk::DescriptorSetLayoutBinding, 1> INFLIGHT_BINDINGS{ {
 		{ 0, vk::DescriptorType::eUniformBuffer, 1, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment }
 	} };
 
