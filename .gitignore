@@ -78,3 +78,6 @@ Testing/
 resources/models
 resources/textures
 *.spv
+# Claude Code: personal, machine-local files
+.claude/local/
+.claude/settings.local.json
