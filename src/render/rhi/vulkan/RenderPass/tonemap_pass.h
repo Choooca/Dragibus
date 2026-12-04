@@ -5,7 +5,6 @@
 namespace Vulkan {
 
 	class Context;
-	class Renderer;
 
 	class ToneMapPass : public RenderPass {
 	public:
